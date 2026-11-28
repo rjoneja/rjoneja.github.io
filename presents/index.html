@@ -109,7 +109,8 @@
   form.claim input:focus, button:focus-visible, .chip:focus-visible { outline: 3px solid #f2b8a8; outline-offset: 1px; }
   .err { color: #b3261e; font-size: 14px; width: 100%; margin: 0; }
 
-  .suggest-wrap { margin-top: 18px; }
+  .suggest-wrap { margin: 0 0 14px; }
+  #addBottom { width: 100%; margin-top: 14px; border: 2px dashed #d8ccbb; font-weight: 600; padding: 14px; }
   .suggest-wrap[hidden], #suggestForm[hidden] { display: none; }
   #suggestOpen { width: 100%; background: transparent; border: 2px dashed #d8ccbb; color: var(--ink); font-weight: 600; padding: 14px; }
   #suggestForm {
@@ -155,12 +156,10 @@
   </div>
 
   <p class="notice" id="notice" hidden></p>
-  <ul id="list"></ul>
-
-  <div class="suggest-wrap" id="suggestWrap" hidden>
-    <button class="secondary" id="suggestOpen" type="button">＋ Suggest something else</button>
+  <div class="suggest-wrap" id="suggestWrap">
+    <button class="secondary" id="suggestOpen" type="button">＋ Add an item to the list</button>
     <form id="suggestForm" hidden>
-      <h2>Suggest a present</h2>
+      <h2>Add an item</h2>
       <label>What is it?
         <input type="text" id="sItem" maxlength="80" placeholder="e.g. Kids' binoculars" required>
       </label>
@@ -184,6 +183,9 @@
       </div>
     </form>
   </div>
+  <ul id="list"></ul>
+  <button class="secondary" id="addBottom" type="button">＋ Add an item to the list</button>
+
 
   <footer>Changed your mind? Tap "Remove my name" on the item. On a different phone or computer, you'll be asked to type the name you used.</footer>
 </main>
@@ -303,7 +305,6 @@ async function refresh() {
     claims = data.claims || {};
     suggestOn = Array.isArray(data.suggestions);
     suggestions = data.suggestions || [];
-    document.getElementById("suggestWrap").hidden = !suggestOn;
     showNotice("");
   } catch (e) {
     showNotice("Couldn't load who's getting what. Check your connection and refresh.");
@@ -491,6 +492,11 @@ sOpen.addEventListener("click", () => {
   document.getElementById("sItem").focus();
 });
 document.getElementById("sCancel").addEventListener("click", closeSuggest);
+document.getElementById("addBottom").addEventListener("click", () => {
+  if (sForm.hidden) sOpen.click();
+  document.getElementById("suggestWrap").scrollIntoView({ behavior: "smooth", block: "start" });
+  setTimeout(() => document.getElementById("sItem").focus(), 350);
+});
 sForm.addEventListener("submit", async (e) => {
   e.preventDefault();
   const item = document.getElementById("sItem").value.trim().replace(/\s+/g, " ");
@@ -501,6 +507,7 @@ sForm.addEventListener("submit", async (e) => {
   if (!item) { sErr.textContent = "Please say what the present is."; sErr.hidden = false; return; }
   if (!by) { sErr.textContent = "Please add your name."; sErr.hidden = false; return; }
   if (link && !/^https?:\/\//i.test(link)) { sErr.textContent = "Links should start with https://"; sErr.hidden = false; return; }
+  if (!suggestOn) { sErr.textContent = "Adding items isn't switched on yet. Raj needs to update the Google script."; sErr.hidden = false; return; }
   sSubmit.disabled = true; sSubmit.textContent = "Adding…"; sErr.hidden = true;
   try {
     const params = { action: "suggest", item, by, link, for: forKid };
