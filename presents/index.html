@@ -185,7 +185,7 @@
     </form>
   </div>
 
-  <footer>Changed your mind? Tap "Undo" on the item. The undo button only shows on the phone or computer you used to claim it.</footer>
+  <footer>Changed your mind? Tap "Remove my name" on the item. On a different phone or computer, you'll be asked to type the name you used.</footer>
 </main>
 
 <script>
@@ -270,6 +270,9 @@ function allItems() {
 }
 let filter = "all";
 let openForm = null;      // id of the item whose name form is open
+let openRemove = null;    // id of the item whose 'remove my name' form is open
+let removeErr = "";
+let removeDraft = "";
 let busy = new Set();
 
 const store = {
@@ -330,19 +333,21 @@ async function claim(id, name) {
   busy.delete(id); render();
 }
 
-async function unclaim(id) {
+async function unclaim(id, name) {
   const c = claims[id];
   if (!c) return;
-  busy.add(id); render();
+  busy.add(id); removeErr = ""; render();
   try {
-    const data = await api({ action: "unclaim", id, name: c.name });
+    const data = await api({ action: "unclaim", id, name: name || c.name });
     claims = data.claims || claims;
-    if (data.ok) { mine.delete(id); saveMine(); }
-    else showNotice(data.error || "Couldn't undo that.");
+    if (data.ok) { mine.delete(id); saveMine(); openRemove = null; removeDraft = ""; }
+    else removeErr = "That name doesn't match the one on this item. Type it exactly as it appears.";
   } catch (e) {
-    showNotice("Couldn't save. Check your connection and try again.");
+    removeErr = "Couldn't save. Check your connection and try again.";
   }
-  busy.delete(id); render();
+  busy.delete(id);
+  if (removeErr && openRemove !== id) { showNotice(removeErr); removeErr = ""; }
+  render();
 }
 
 function el(tag, attrs = {}, ...kids) {
@@ -415,10 +420,34 @@ function render() {
 
     let actions;
     if (c) {
-      actions = el("div", { class: "actions" },
-        el("span", { class: "who" }, c.fixed ? "Already bought" : `${c.name} is getting this`),
-        mine.has(item.id) && !c.fixed ? el("button", { class: "link", disabled: isBusy, onclick: () => unclaim(item.id) }, isBusy ? "Saving…" : "Undo") : null
-      );
+      const who = el("span", { class: "who" }, c.fixed ? "Already bought" : `${c.name} is getting this`);
+      if (c.fixed) {
+        actions = el("div", { class: "actions" }, who);
+      } else if (openRemove === item.id) {
+        const input = el("input", { type: "text", placeholder: "The name you used", maxlength: "40", autocomplete: "name", "aria-label": "The name you used", value: removeDraft || myName });
+        const err = el("p", { class: "err", hidden: !removeErr }, removeErr);
+        actions = el("div", { class: "actions" }, who,
+          el("form", { class: "claim", onsubmit: (e) => {
+            e.preventDefault();
+            const name = input.value.trim().replace(/\s+/g, " ");
+            removeDraft = name;
+            if (!name) { removeErr = "Please type the name you used."; render(); return; }
+            unclaim(item.id, name);
+          } },
+            input,
+            el("button", { class: "primary", type: "submit", disabled: isBusy }, isBusy ? "Removing…" : "Remove my name"),
+            el("button", { class: "secondary", type: "button", onclick: () => { openRemove = null; removeErr = ""; removeDraft = ""; render(); } }, "Cancel"),
+            err
+          )
+        );
+        requestAnimationFrame(() => { if (!input.value) input.focus(); });
+      } else {
+        const onRemove = mine.has(item.id)
+          ? () => { if (confirm(`Remove your name from "${item.name}"?`)) unclaim(item.id); }
+          : () => { openRemove = item.id; removeErr = ""; openForm = null; render(); };
+        actions = el("div", { class: "actions" }, who,
+          el("button", { class: "link", disabled: isBusy, onclick: onRemove }, isBusy ? "Removing…" : "Remove my name"));
+      }
     } else if (openForm === item.id) {
       const input = el("input", { type: "text", name: "name", placeholder: "Your name", value: myName, maxlength: "40", autocomplete: "name", required: true, "aria-label": "Your name" });
       const err = el("p", { class: "err", hidden: true });
@@ -494,8 +523,8 @@ sForm.addEventListener("submit", async (e) => {
   sSubmit.disabled = false; sSubmit.textContent = "Add to the list";
 });
 
-document.addEventListener("visibilitychange", () => { if (!document.hidden && !openForm && sForm.hidden) refresh(); });
-setInterval(() => { if (!document.hidden && !openForm && sForm.hidden && !busy.size) refresh(); }, 45000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !openForm && !openRemove && sForm.hidden) refresh(); });
+setInterval(() => { if (!document.hidden && !openForm && !openRemove && sForm.hidden && !busy.size) refresh(); }, 45000);
 
 render();
 refresh();
